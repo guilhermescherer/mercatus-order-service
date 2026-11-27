@@ -31,6 +31,11 @@ public final class TestTokens {
     public static final String OPERATOR = "OPERATOR";
     public static final String ADMIN = "ADMIN";
     public static final String SERVICE = "SERVICE";
+    public static final String CUSTOMER_SUBJECT = "00000000-0000-4000-8000-000000000001";
+    public static final String OTHER_CUSTOMER_SUBJECT = "00000000-0000-4000-8000-000000000002";
+    public static final String OPERATOR_SUBJECT = "00000000-0000-4000-8000-000000000003";
+    public static final String ADMIN_SUBJECT = "00000000-0000-4000-8000-000000000004";
+    public static final String SERVICE_SUBJECT = "00000000-0000-4000-8000-000000000005";
 
     private static final RSAKey KEY = generateKey();
     private static final RSAKey UNKNOWN_KEY = generateKey();
@@ -59,7 +64,20 @@ public final class TestTokens {
     }
 
     public static String forRole(String role) {
-        return ADMIN.equals(role) ? withRoles(ADMIN, OPERATOR) : withRoles(role);
+        return switch (role) {
+            case ADMIN -> forSubject(ADMIN_SUBJECT, "admin@mercatus.test", ADMIN, OPERATOR);
+            case OPERATOR -> forSubject(OPERATOR_SUBJECT, "operator@mercatus.test", OPERATOR);
+            case SERVICE -> forSubject(SERVICE_SUBJECT, null, SERVICE);
+            default -> forSubject(CUSTOMER_SUBJECT, "customer@mercatus.test", role);
+        };
+    }
+
+    public static String otherCustomer() {
+        return forSubject(OTHER_CUSTOMER_SUBJECT, "other@mercatus.test", CUSTOMER);
+    }
+
+    public static String forSubject(String subject, String email, String... roles) {
+        return sign(KEY, claims(ISSUER, Instant.now().plus(Duration.ofHours(1)), subject, email, roles));
     }
 
     public static String customer() {
@@ -79,38 +97,46 @@ public final class TestTokens {
     }
 
     public static String withRoles(String... roles) {
-        return sign(KEY, claims(ISSUER, Instant.now().plus(Duration.ofHours(1)), roles));
+        return forSubject(UUID.randomUUID().toString(), null, roles);
     }
 
     public static String expired() {
-        return sign(KEY, claims(ISSUER, Instant.now().minus(Duration.ofMinutes(5)), ADMIN, OPERATOR));
+        return sign(KEY, anyoneClaims(ISSUER, Instant.now().minus(Duration.ofMinutes(5)), ADMIN, OPERATOR));
     }
 
     public static String wrongIssuer() {
-        return sign(KEY, claims("https://other-issuer.test/realms/mercatus",
+        return sign(KEY, anyoneClaims("https://other-issuer.test/realms/mercatus",
                 Instant.now().plus(Duration.ofHours(1)), ADMIN, OPERATOR));
     }
 
     public static String signedByUnknownKey() {
-        return sign(UNKNOWN_KEY, claims(ISSUER, Instant.now().plus(Duration.ofHours(1)), ADMIN, OPERATOR));
+        return sign(UNKNOWN_KEY, anyoneClaims(ISSUER, Instant.now().plus(Duration.ofHours(1)), ADMIN, OPERATOR));
     }
 
     public static String malformed() {
         return "not-a-jwt";
     }
 
-    private static JWTClaimsSet claims(String issuer, Instant expiresAt, String... roles) {
+    private static JWTClaimsSet anyoneClaims(String issuer, Instant expiresAt, String... roles) {
+        return claims(issuer, expiresAt, UUID.randomUUID().toString(), null, roles);
+    }
+
+    private static JWTClaimsSet claims(String issuer, Instant expiresAt, String subject, String email,
+            String... roles) {
         Instant issuedAt = expiresAt.isAfter(Instant.now())
                 ? Instant.now().minus(Duration.ofMinutes(1))
                 : expiresAt.minus(Duration.ofMinutes(10));
-        return new JWTClaimsSet.Builder()
+        JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
                 .issuer(issuer)
-                .subject(UUID.randomUUID().toString())
+                .subject(subject)
                 .issueTime(Date.from(issuedAt))
                 .notBeforeTime(Date.from(issuedAt))
                 .expirationTime(Date.from(expiresAt))
-                .claim("realm_access", Map.of("roles", List.of(roles)))
-                .build();
+                .claim("realm_access", Map.of("roles", List.of(roles)));
+        if (email != null) {
+            builder.claim("email", email);
+        }
+        return builder.build();
     }
 
     private static String sign(RSAKey key, JWTClaimsSet claims) {

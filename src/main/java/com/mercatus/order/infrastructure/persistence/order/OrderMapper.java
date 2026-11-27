@@ -42,7 +42,7 @@ final class OrderMapper {
                 entity.history.stream()
                         .map(OrderMapper::toDomain)
                         .toList(),
-                entity.createdAt, entity.updatedAt, entity.version
+                entity.createdAt, entity.updatedAt, entity.version, entity.ownerSubject
         );
     }
 

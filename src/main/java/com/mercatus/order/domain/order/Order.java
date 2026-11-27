@@ -27,11 +27,12 @@ public class Order {
     private final Instant createdAt;
     private final Instant updatedAt;
     private final long version;
+    private final String ownerSubject;
 
     private Order(UUID id, String number, String idempotencyKey, OrderCreationRequest creationRequest,
             CustomerSnapshot customer, ShippingAddressSnapshot shippingAddress, PaymentMethod paymentMethod,
             List<OrderItem> items, Money total, OrderStatus status, CancellationReason cancellationReason,
-            List<OrderTransition> history, Instant createdAt, Instant updatedAt, long version) {
+            List<OrderTransition> history, Instant createdAt, Instant updatedAt, long version, String ownerSubject) {
         Objects.requireNonNull(id);
         Objects.requireNonNull(createdAt);
         Objects.requireNonNull(updatedAt);
@@ -85,24 +86,30 @@ public class Order {
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
         this.version = version;
+        this.ownerSubject = ownerSubject;
     }
 
     public static Order create(UUID id, String number, String key, OrderCreationRequest request,
-            CustomerSnapshot customer, ShippingAddressSnapshot address, List<OrderItem> items, Instant now) {
+            CustomerSnapshot customer, ShippingAddressSnapshot address, List<OrderItem> items, Instant now,
+            String ownerSubject) {
+        if (ownerSubject == null || ownerSubject.isBlank()) {
+            throw new DomainRuleException("Order must have an owner");
+        }
+
         Money total = items.stream()
                 .map(OrderItem::subtotal)
                 .reduce(Money.zero(), Money::add);
 
         return new Order(id, number, key, request, customer, address, request.paymentMethod(), items, total,
-                OrderStatus.CREATED, null, List.of(OrderTransition.initial(now)), now, now, 0);
+                OrderStatus.CREATED, null, List.of(OrderTransition.initial(now)), now, now, 0, ownerSubject);
     }
 
     public static Order reconstitute(UUID id, String number, String key, OrderCreationRequest request,
             CustomerSnapshot customer, ShippingAddressSnapshot address, PaymentMethod paymentMethod,
             List<OrderItem> items, Money total, OrderStatus status, CancellationReason cancellationReason,
-            List<OrderTransition> history, Instant createdAt, Instant updatedAt, long version) {
+            List<OrderTransition> history, Instant createdAt, Instant updatedAt, long version, String ownerSubject) {
         return new Order(id, number, key, request, customer, address, paymentMethod, items, total, status,
-                cancellationReason, history, createdAt, updatedAt, version);
+                cancellationReason, history, createdAt, updatedAt, version, ownerSubject);
     }
 
     public Order awaitPayment(Instant now) {
@@ -145,7 +152,7 @@ public class Order {
         nextHistory.add(new OrderTransition(status, target, trigger, now, actor));
 
         return new Order(id, number, idempotencyKey, creationRequest, customer, shippingAddress, paymentMethod, items,
-                total, target, reason, nextHistory, createdAt, now, version);
+                total, target, reason, nextHistory, createdAt, now, version, ownerSubject);
     }
 
     public UUID id() {
@@ -206,5 +213,9 @@ public class Order {
 
     public long version() {
         return version;
+    }
+
+    public String ownerSubject() {
+        return ownerSubject;
     }
 }

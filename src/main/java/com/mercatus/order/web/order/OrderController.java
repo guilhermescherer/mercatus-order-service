@@ -1,8 +1,11 @@
 package com.mercatus.order.web.order;
 
+
 import com.mercatus.order.application.order.port.in.CancelOrderUseCase;
 import com.mercatus.order.application.order.port.in.CreateOrderUseCase;
 import com.mercatus.order.application.order.port.in.GetOrderUseCase;
+import com.mercatus.order.web.config.AuthenticatedRequester;
+import com.mercatus.order.web.config.CorrelationIdFilter;
 import com.mercatus.order.web.order.dto.CreateOrderRequest;
 import com.mercatus.order.web.order.dto.OrderResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,13 +16,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.net.URI;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import com.mercatus.order.web.config.CorrelationIdFilter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,9 +32,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.net.URI;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/orders")
@@ -81,9 +83,11 @@ class OrderController {
             @Parameter(description = "Global, case-sensitive opaque key; 1 to 128 characters without surrounding whitespace")
             @RequestHeader("Idempotency-Key") String key,
             @Valid @RequestBody CreateOrderRequest request,
-            HttpServletRequest http
+            HttpServletRequest http,
+            Authentication authentication
     ) {
-        var result = createOrder.create(request.toCommand(key, MDC.get(CorrelationIdFilter.MDC_KEY)));
+        var result = createOrder.create(request.toCommand(key, MDC.get(CorrelationIdFilter.MDC_KEY),
+                AuthenticatedRequester.of(authentication)));
 
         log.info("Order {} {}", result.order().id(), result.created() ? "created" : "replayed");
 
@@ -94,8 +98,9 @@ class OrderController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get a persisted order with its original snapshots and history")
-    OrderResponse get(@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String id) {
-        return OrderResponse.from(getOrder.get(parseId(id)));
+    OrderResponse get(@Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String id,
+            Authentication authentication) {
+        return OrderResponse.from(getOrder.get(parseId(id), AuthenticatedRequester.of(authentication)));
     }
 
     @PostMapping("/{id}/cancel")
@@ -108,8 +113,9 @@ class OrderController {
     @ApiResponse(responseCode = "409", description = "Order changed concurrently; retrying is safe",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<OrderResponse> cancel(
-            @Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String id) {
-        var result = cancelOrder.cancel(parseId(id));
+            @Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String id,
+            Authentication authentication) {
+        var result = cancelOrder.cancel(parseId(id), AuthenticatedRequester.of(authentication));
 
         log.info("Order {} cancellation {}", result.order().id(), result.completed() ? "completed" : "in progress");
 

@@ -41,7 +41,7 @@ class OrderTest {
         var sku = new SkuSnapshot("A", "Original", attributes, Money.zero());
         var item = OrderItem.create(sku, 2);
         var items = new ArrayList<>(List.of(item, item("B", "0.00", 3)));
-        var order = Order.create(UUID.randomUUID(), "ORD-000000000001", "key", request(), customer(), address(), items, NOW);
+        var order = Order.create(UUID.randomUUID(), "ORD-000000000001", "key", request(), customer(), address(), items, NOW, OWNER);
         attributes.put("color", "red");
         items.clear();
 
@@ -60,7 +60,7 @@ class OrderTest {
                 List.of(new OrderCreationRequest.Line("A", 1), new OrderCreationRequest.Line("A", 2))))
                 .isInstanceOf(DomainRuleException.class);
         assertThatThrownBy(() -> Order.create(UUID.randomUUID(), "ORD-000000000001", "key", request(),
-                customer(), address(), List.of(), NOW)).isInstanceOf(DomainRuleException.class);
+                customer(), address(), List.of(), NOW, OWNER)).isInstanceOf(DomainRuleException.class);
     }
 
     @ParameterizedTest
@@ -112,7 +112,7 @@ class OrderTest {
     @Test
     void rejectsSnapshotsThatDoNotMatchCreationIdentity() {
         assertThatThrownBy(() -> Order.create(UUID.randomUUID(), "ORD-000000000001", "key", request(), customer(),
-                address(), List.of(item("A", "42.50", 1), item("B", "10.00", 3)), NOW))
+                address(), List.of(item("A", "42.50", 1), item("B", "10.00", 3)), NOW, OWNER))
                 .isInstanceOf(DomainRuleException.class);
     }
 
@@ -220,7 +220,7 @@ class OrderTest {
         assertThatThrownBy(() -> Order.reconstitute(order.id(), order.number(), order.idempotencyKey(),
                 order.creationRequest(), order.customer(), order.shippingAddress(), order.paymentMethod(),
                 order.items(), order.total(), OrderStatus.CANCELLING, null, order.history(), order.createdAt(),
-                order.updatedAt(), order.version()))
+                order.updatedAt(), order.version(), order.ownerSubject()))
                 .isInstanceOf(DomainRuleException.class);
     }
 }

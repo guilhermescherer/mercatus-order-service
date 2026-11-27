@@ -5,5 +5,5 @@ import java.util.UUID;
 
 public interface GetOrderUseCase {
 
-    Order get(UUID id);
+    Order get(UUID id, Requester requester);
 }

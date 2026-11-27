@@ -1,5 +1,7 @@
 package com.mercatus.order.web.order;
 
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import com.mercatus.order.application.exception.DependencyContractException;
 import com.mercatus.order.application.exception.DependencyUnavailableException;
 import com.mercatus.order.application.exception.ResourceNotFoundException;
@@ -47,6 +49,9 @@ class OrderControllerTest {
 
     private static final JsonMapper JSON = strictMapper();
     private final CreateOrderUseCase create = mock(CreateOrderUseCase.class);
+    private static final UsernamePasswordAuthenticationToken CUSTOMER_LOGIN =
+            UsernamePasswordAuthenticationToken.authenticated(OWNER, null,
+                    List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")));
     private final GetOrderUseCase getOrder = mock(GetOrderUseCase.class);
     private final CancelOrderUseCase cancelOrder = mock(CancelOrderUseCase.class);
     MockMvc mvc;
@@ -57,6 +62,7 @@ class OrderControllerTest {
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(JSON))
                 .addFilters(new CorrelationIdFilter())
+                .defaultRequest(get("/").principal(CUSTOMER_LOGIN))
                 .build();
     }
 
@@ -154,7 +160,7 @@ class OrderControllerTest {
     @Test
     void getUsesOnlyLocalUseCaseAndMalformedIdIs400() throws Exception {
         var order = order();
-        when(getOrder.get(order.id())).thenReturn(order);
+        when(getOrder.get(eq(order.id()), any())).thenReturn(order);
 
         mvc.perform(
                 get("/orders/" + order.id())
@@ -182,8 +188,8 @@ class OrderControllerTest {
         var cancelled = order().requestCancellation(CancellationReason.CUSTOMER_REQUEST,
                         TransitionTrigger.CUSTOMER_CANCELLATION_REQUESTED, TransitionActor.CUSTOMER, NOW.plusSeconds(1))
                 .completeCancellation(TransitionTrigger.RESERVATION_RELEASED, TransitionActor.SAGA, NOW.plusSeconds(2));
-        when(cancelOrder.cancel(cancelling.id())).thenReturn(new CancelOrderUseCase.Result(cancelling, false));
-        when(cancelOrder.cancel(cancelled.id())).thenReturn(new CancelOrderUseCase.Result(cancelled, true));
+        when(cancelOrder.cancel(eq(cancelling.id()), any())).thenReturn(new CancelOrderUseCase.Result(cancelling, false));
+        when(cancelOrder.cancel(eq(cancelled.id()), any())).thenReturn(new CancelOrderUseCase.Result(cancelled, true));
 
         mvc.perform(post("/orders/" + cancelling.id() + "/cancel"))
                 .andExpect(status().isAccepted())
@@ -200,8 +206,8 @@ class OrderControllerTest {
     void cancelMapsMissingOrderConflictAndMalformedId() throws Exception {
         UUID missing = UUID.randomUUID();
         UUID contended = UUID.randomUUID();
-        when(cancelOrder.cancel(missing)).thenThrow(new ResourceNotFoundException("Order not found"));
-        when(cancelOrder.cancel(contended)).thenThrow(new OptimisticLockingFailureException("changed"));
+        when(cancelOrder.cancel(eq(missing), any())).thenThrow(new ResourceNotFoundException("Order not found"));
+        when(cancelOrder.cancel(eq(contended), any())).thenThrow(new OptimisticLockingFailureException("changed"));
 
         mvc.perform(post("/orders/" + missing + "/cancel")).andExpect(status().isNotFound());
         mvc.perform(post("/orders/" + contended + "/cancel")).andExpect(status().isConflict());

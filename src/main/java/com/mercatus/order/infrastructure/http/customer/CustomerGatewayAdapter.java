@@ -47,7 +47,8 @@ class CustomerGatewayAdapter implements CustomerGateway {
                 throw RemoteResponseReader.invalid(CUSTOMER);
             }
 
-            return new CustomerProfile(customer, response.status() == CustomerResponse.Status.ACTIVE, addresses);
+            return new CustomerProfile(customer, response.status() == CustomerResponse.Status.ACTIVE, addresses,
+                    response.identitySubject());
         } catch (DomainRuleException | NullPointerException ex) {
             throw RemoteResponseReader.invalid(CUSTOMER);
         }

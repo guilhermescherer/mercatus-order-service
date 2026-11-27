@@ -50,7 +50,7 @@ class OrderRepositoryAdapter implements OrderRepository {
                 OrderMapper.json(order.shippingAddress()),
                 order.paymentMethod().name(), order.status().name(),
                 order.total().amount(), order.total().currency(),
-                order.createdAt(), order.updatedAt(), order.version()
+                order.createdAt(), order.updatedAt(), order.version(), order.ownerSubject()
         );
 
         if (inserted == 0) {

@@ -5,7 +5,7 @@ import java.util.UUID;
 
 public interface CancelOrderUseCase {
 
-    Result cancel(UUID orderId);
+    Result cancel(UUID orderId, Requester requester);
 
     record Result(Order order, boolean completed) {
     }

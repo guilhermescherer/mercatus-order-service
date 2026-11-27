@@ -25,6 +25,7 @@ class OrderMapperTest {
         entity.createdAt = original.createdAt();
         entity.updatedAt = original.updatedAt();
         entity.version = original.version();
+        entity.ownerSubject = original.ownerSubject();
 
         entity.items = original.items()
                 .stream()

@@ -10,7 +10,7 @@ public interface CreateOrderUseCase {
     Result create(CreateOrderCommand command);
 
     record CreateOrderCommand(String idempotencyKey, UUID customerId, UUID addressId,
-            PaymentMethod paymentMethod, List<Line> items, String correlationId) {
+            PaymentMethod paymentMethod, List<Line> items, String correlationId, Requester requester) {
 
         public record Line(String skuCode, long quantity) {
         }

@@ -158,6 +158,7 @@ public final class RemoteStub implements AutoCloseable {
     public static Map<String, Object> customerBody() {
         var body = new HashMap<String, Object>();
         body.put("id", CUSTOMER);
+        body.put("identitySubject", OWNER);
         body.put("name", "Example Customer");
         body.put("email", "customer@example.com");
         body.put("status", "ACTIVE");
