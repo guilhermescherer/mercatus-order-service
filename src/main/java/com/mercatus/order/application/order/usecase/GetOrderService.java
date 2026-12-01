@@ -2,6 +2,7 @@ package com.mercatus.order.application.order.usecase;
 
 import com.mercatus.order.application.exception.ResourceNotFoundException;
 import com.mercatus.order.application.order.port.in.GetOrderUseCase;
+import com.mercatus.order.application.order.port.in.Requester;
 import com.mercatus.order.application.order.port.out.OrderRepository;
 import com.mercatus.order.domain.order.Order;
 import java.util.UUID;
@@ -19,7 +20,9 @@ public class GetOrderService implements GetOrderUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public Order get(UUID id) {
-        return orders.findById(id).orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+    public Order get(UUID id, Requester requester) {
+        return orders.findById(id)
+                .filter(order -> requester.canAccess(order.ownerSubject()))
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
     }
 }

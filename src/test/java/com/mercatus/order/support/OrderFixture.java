@@ -1,5 +1,6 @@
 package com.mercatus.order.support;
 
+import com.mercatus.order.application.order.port.in.Requester;
 import com.mercatus.order.application.order.port.in.CreateOrderUseCase.CreateOrderCommand;
 import com.mercatus.order.domain.order.Order;
 import com.mercatus.order.domain.order.OrderCreationRequest;
@@ -17,6 +18,7 @@ import java.util.UUID;
 
 public final class OrderFixture {
 
+    public static final String OWNER = TestTokens.CUSTOMER_SUBJECT;
     public static final UUID CUSTOMER = UUID.fromString("019a0000-0000-7000-8000-000000000001");
     public static final UUID ADDRESS = UUID.fromString("019a0000-0000-7000-8000-000000000002");
     public static final Instant NOW = Instant.parse("2026-10-26T20:00:00Z");
@@ -31,14 +33,15 @@ public final class OrderFixture {
 
     public static CreateOrderCommand command(String key) {
         return new CreateOrderCommand(key, CUSTOMER, ADDRESS, PaymentMethod.PIX,
-                List.of(new CreateOrderCommand.Line("A", 2), new CreateOrderCommand.Line("B", 3)), "corr-test");
+                List.of(new CreateOrderCommand.Line("A", 2), new CreateOrderCommand.Line("B", 3)), "corr-test",
+                new Requester(OWNER, false));
     }
 
     public static CreateOrderCommand command(String key, OrderCreationRequest request) {
         return new CreateOrderCommand(key, request.customerId(), request.addressId(), request.paymentMethod(),
                 request.items().stream()
                         .map(line -> new CreateOrderCommand.Line(line.skuCode(), line.quantity()))
-                        .toList(), "corr-test");
+                        .toList(), "corr-test", new Requester(OWNER, false));
     }
 
     public static CustomerSnapshot customer() {
@@ -57,6 +60,6 @@ public final class OrderFixture {
 
     public static Order order() {
         return Order.create(UUID.randomUUID(), "ORD-000000000001", "key", request(), customer(), address(),
-                List.of(item("A", "42.50", 2), item("B", "10.00", 3)), NOW);
+                List.of(item("A", "42.50", 2), item("B", "10.00", 3)), NOW, OWNER);
     }
 }

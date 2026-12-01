@@ -11,7 +11,7 @@ OAuth2 Client) e DTOs JSON próprios.
 Inicie PostgreSQL, Kafka e Keycloak pelo repositório Platform:
 
 ```bash
-docker compose -f ../mercatus-platform/compose/docker-compose.yml --profile core --profile events --profile security up -d --wait
+docker compose -f ../mercatus-platform/compose/docker-compose.yml --profile core --profile events --profile security up -d
 ```
 
 O database `order` precisa existir. Em volume antigo, siga o procedimento do
@@ -193,8 +193,8 @@ continua definida no caso de uso.
 | JSON, campos, tipos, UUID ou cabeçalho inválidos | `400` |
 | Sem token, token inválido, expirado ou de outro issuer | `401` |
 | Papel sem permissão para a rota | `403` |
-| Pedido, cliente ou SKU inexistente | `404` |
-| Chave usada com outro conteúdo ou conflito de persistência | `409` |
+| Pedido, cliente ou SKU inexistente; pedido ou cliente de outro login | `404` |
+| Chave usada com outro conteúdo ou por outro login; conflito de persistência | `409` |
 | Regra de compra ou limite monetário violado | `422` |
 | Resposta remota incompatível ou incompleta; credencial do serviço recusada pelo Keycloak; Catalog ou Customer recusam o token do serviço (`401`/`403`) | `502` |
 | Timeout, erro técnico ou dependência indisponível, inclusive o Keycloak (token do serviço ou chaves para validar o token recebido) | `503` |
@@ -219,8 +219,21 @@ mantidas em cache), issuer e validade, e lê os papéis de `realm_access.roles`.
 
 `ADMIN` é composto no realm e inclui `OPERATOR`. Qualquer outra rota é negada.
 Respostas `401`, `403` e `503` de segurança usam Problem Details e trazem
-`X-Correlation-Id`. Os papéis controlam o tipo de operação, não o dono do dado:
-um token `CUSTOMER` ainda alcança o pedido de outro cliente pelo id.
+`X-Correlation-Id`.
+
+Além do papel, vale a regra de dono. O pedido guarda o `sub` do token de quem o
+criou (`owner_subject`):
+
+- na criação, o `customerId` do corpo precisa ser o cadastro ligado ao login do
+  token (o Customer informa `identitySubject`); senão a resposta é `404`
+  "Customer resource not found", sem gravar nada nem consumir a chave;
+- `GET /orders/{id}` e `POST /orders/{id}/cancel` com token só `CUSTOMER`
+  respondem `404` para pedido de outro login ou pedido antigo sem dono; o
+  operador lê qualquer pedido;
+- repetir a criação com uma `Idempotency-Key` já usada por outro login responde
+  `409` "Idempotency key already used", sem dados do pedido original.
+
+O `404` em vez de `403` evita confirmar que o recurso existe.
 
 ### Chamadas a Catalog e Customer
 
@@ -240,7 +253,7 @@ Para obter um token de cliente no Keycloak local:
 
 ```bash
 TOKEN=$(curl -s http://localhost:8180/realms/mercatus/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=mercatus-cli -d username=customer1 -d password=customer1 \
+  -d grant_type=password -d client_id=mercatus-dev-tools -d username=customer1 -d password=customer1 \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
 ```
 
@@ -270,7 +283,9 @@ rotas sem regra e a matriz de papéis; `OrderIdentityProviderOutageIT`, o servi�
 com o Keycloak inacessível. `ClientCredentialsIT` cobre o token do serviço:
 enviado a Catalog e Customer, reaproveitado, descartado após `401`, e as falhas
 (Keycloak inalcançável ou com erro → `503`; credencial recusada ou token recusado
-pela dependência → `502`), sem criar pedido. Os testes não usam o Keycloak:
+pela dependência → `502`), sem criar pedido. `OrderOwnershipIT` cobre a regra de
+dono: cliente de outro login na criação, leitura e cancelamento por outro login,
+chave idempotente de outro dono, pedido antigo sem dono e o registro do dono. Os testes não usam o Keycloak:
 `TestTokens` assina JWTs com chaves geradas em memória e as publica num servidor
 HTTP local (JWKS), e o servidor controlável do JDK simula o endpoint de token.
 

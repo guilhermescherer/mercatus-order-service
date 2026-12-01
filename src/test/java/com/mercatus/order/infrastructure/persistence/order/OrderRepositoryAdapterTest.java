@@ -9,6 +9,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import java.math.BigDecimal;
 
 import static com.mercatus.order.support.OrderFixture.NOW;
+import static com.mercatus.order.support.OrderFixture.OWNER;
 import static com.mercatus.order.support.OrderFixture.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,7 +54,7 @@ class OrderRepositoryAdapterTest {
                 OrderMapper.json(order.creationRequest()),
                 OrderMapper.json(order.customer()),
                 OrderMapper.json(order.shippingAddress()),
-                "PIX", "CREATED", new BigDecimal("115.00"), "BRL", NOW, NOW, 0
+                "PIX", "CREATED", new BigDecimal("115.00"), "BRL", NOW, NOW, 0, OWNER
         );
 
         writes.verify(items).insert(
@@ -97,7 +98,7 @@ class OrderRepositoryAdapterTest {
     private void rootInsertSucceeds() {
         when(orders.insertIfAbsent(
                 any(), anyString(), anyString(), anyString(), anyString(), anyString(),
-                anyString(), anyString(), any(), anyString(), any(), any(), anyLong()
+                anyString(), anyString(), any(), anyString(), any(), any(), anyLong(), anyString()
         )).thenReturn(1);
     }
 }

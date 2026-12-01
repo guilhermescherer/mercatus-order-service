@@ -1,26 +1,29 @@
 package com.mercatus.order.application.order.usecase;
 
+
 import com.mercatus.order.application.exception.BusinessRuleException;
+import com.mercatus.order.application.exception.ResourceNotFoundException;
 import com.mercatus.order.application.exception.StateConflictException;
 import com.mercatus.order.application.order.port.in.CreateOrderUseCase;
+import com.mercatus.order.application.order.port.in.Requester;
 import com.mercatus.order.application.order.port.out.CatalogGateway;
 import com.mercatus.order.application.order.port.out.CustomerGateway;
 import com.mercatus.order.application.order.port.out.OrderRepository;
 import com.mercatus.order.application.saga.usecase.support.SagaStarter;
 import com.mercatus.order.domain.order.Order;
-import com.mercatus.order.domain.order.OrderCreationRequest;
 import com.mercatus.order.domain.order.OrderCreationRequest.Line;
+import com.mercatus.order.domain.order.OrderCreationRequest;
 import com.mercatus.order.domain.order.OrderItem;
 import com.mercatus.order.domain.order.snapshot.CustomerProfile;
 import com.mercatus.order.domain.order.snapshot.ShippingAddressSnapshot;
+import java.time.Clock;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.Clock;
-import java.util.List;
-import java.util.UUID;
-import java.util.function.Supplier;
 
 import static java.time.temporal.ChronoUnit.MICROS;
 
@@ -60,26 +63,30 @@ public class CreateOrderService implements CreateOrderUseCase {
         var existing = orders.findByKey(key);
 
         if (existing.isPresent()) {
-            return replay(existing.get(), request);
+            return replay(existing.get(), request, command.requester());
         }
 
-        var customer = loadActiveCustomer(request.customerId());
+        var customer = loadActiveCustomer(request.customerId(), command.requester());
         var shippingAddress = selectShippingAddress(customer, request.addressId());
         var items = createItems(request.items());
 
         var order = Order.create(identifiers.get(), orders.nextNumber(), key, request, customer.customer(), shippingAddress,
-                items, clock.instant().truncatedTo(MICROS));
+                items, clock.instant().truncatedTo(MICROS), command.requester().subject());
 
         if (orders.tryCreate(order)) {
             sagas.start(order, command.correlationId(), order.createdAt());
             return new Result(order, true);
         }
 
-        return replay(loadWinningOrder(key), request);
+        return replay(loadWinningOrder(key), request, command.requester());
     }
 
-    private CustomerProfile loadActiveCustomer(UUID customerId) {
+    private CustomerProfile loadActiveCustomer(UUID customerId, Requester requester) {
         var customer = customers.getById(customerId);
+
+        if (!requester.canAccess(customer.identitySubject())) {
+            throw new ResourceNotFoundException("Customer resource not found");
+        }
 
         if (!customer.active()) {
             throw new BusinessRuleException("Customer is inactive");
@@ -118,7 +125,11 @@ public class CreateOrderService implements CreateOrderUseCase {
                 ));
     }
 
-    private Result replay(Order order, OrderCreationRequest request) {
+    private Result replay(Order order, OrderCreationRequest request, Requester requester) {
+        if (!Objects.equals(order.ownerSubject(), requester.subject())) {
+            throw new StateConflictException("Idempotency key already used");
+        }
+
         if (!order.creationRequest().equals(request)) {
             throw new StateConflictException("Idempotency key already used for different content");
         }

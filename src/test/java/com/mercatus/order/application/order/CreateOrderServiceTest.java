@@ -1,7 +1,10 @@
 package com.mercatus.order.application.order;
 
 import com.mercatus.order.application.exception.BusinessRuleException;
+import com.mercatus.order.application.exception.ResourceNotFoundException;
 import com.mercatus.order.application.exception.StateConflictException;
+import com.mercatus.order.application.order.port.in.CreateOrderUseCase;
+import com.mercatus.order.application.order.port.in.Requester;
 import com.mercatus.order.application.order.port.out.CatalogGateway;
 import com.mercatus.order.application.order.port.out.CustomerGateway;
 import com.mercatus.order.application.order.port.out.OrderRepository;
@@ -60,10 +63,48 @@ class CreateOrderServiceTest {
     }
 
     @Test
+    void replayByAnotherOwnerIsConflictWithoutRevealingTheOrder() {
+        when(orders.findByKey("key")).thenReturn(Optional.of(order()));
+        var intruder = new CreateOrderUseCase.CreateOrderCommand("key", CUSTOMER, ADDRESS, PaymentMethod.PIX,
+                List.of(new CreateOrderUseCase.CreateOrderCommand.Line("A", 2),
+                        new CreateOrderUseCase.CreateOrderCommand.Line("B", 3)),
+                "corr-test", new Requester("another-login", false));
+
+        assertThatThrownBy(() -> service.create(intruder))
+                .isInstanceOf(StateConflictException.class)
+                .hasMessage("Idempotency key already used");
+
+        verifyNoInteractions(catalog, customers, sagas);
+    }
+
+    @Test
+    void customerOfAnotherLoginIsNotFound() {
+        when(orders.findByKey("key")).thenReturn(Optional.empty());
+        when(customers.getById(CUSTOMER))
+                .thenReturn(new CustomerProfile(customer(), true, List.of(address()), "another-login"));
+
+        assertThatThrownBy(() -> service.create(command("key", request())))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        verifyNoInteractions(catalog);
+        verify(orders, never()).tryCreate(any());
+    }
+
+    @Test
+    void legacyCustomerWithoutLoginIsNotFound() {
+        when(orders.findByKey("key")).thenReturn(Optional.empty());
+        when(customers.getById(CUSTOMER))
+                .thenReturn(new CustomerProfile(customer(), true, List.of(address()), null));
+
+        assertThatThrownBy(() -> service.create(command("key", request())))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
     void rejectsInactiveCustomerWithoutConsultingCatalog() {
         when(orders.findByKey("key")).thenReturn(Optional.empty());
         when(customers.getById(CUSTOMER))
-                .thenReturn(new CustomerProfile(customer(), false, List.of(address())));
+                .thenReturn(new CustomerProfile(customer(), false, List.of(address()), OWNER));
 
         assertThatThrownBy(() -> service.create(command("key", request()))).isInstanceOf(BusinessRuleException.class);
 
@@ -74,7 +115,7 @@ class CreateOrderServiceTest {
     @Test
     void rejectsForeignAddress() {
         when(orders.findByKey("key")).thenReturn(Optional.empty());
-        when(customers.getById(CUSTOMER)).thenReturn(new CustomerProfile(customer(), true, List.of()));
+        when(customers.getById(CUSTOMER)).thenReturn(new CustomerProfile(customer(), true, List.of(), OWNER));
 
         assertThatThrownBy(() -> service.create(command("key", request()))).isInstanceOf(BusinessRuleException.class);
 
@@ -85,7 +126,7 @@ class CreateOrderServiceTest {
     void usesCatalogAvailabilityWithoutRecreatingCatalogRules() {
         when(orders.findByKey("key")).thenReturn(Optional.empty());
         when(customers.getById(CUSTOMER))
-                .thenReturn(new CustomerProfile(customer(), true, List.of(address())));
+                .thenReturn(new CustomerProfile(customer(), true, List.of(address()), OWNER));
         when(catalog.getByCode("A")).thenReturn(new CatalogSku(false, null));
 
         assertThatThrownBy(() -> service.create(command("key", request()))).isInstanceOf(BusinessRuleException.class);
@@ -97,7 +138,7 @@ class CreateOrderServiceTest {
     void losingInsertLoadsCommittedWinnerAndReturnsReplay() {
         when(orders.findByKey("key")).thenReturn(Optional.empty(), Optional.of(order()));
         when(customers.getById(CUSTOMER))
-                .thenReturn(new CustomerProfile(customer(), true, List.of(address())));
+                .thenReturn(new CustomerProfile(customer(), true, List.of(address()), OWNER));
         when(catalog.getByCode("A"))
                 .thenReturn(new CatalogSku(true, new SkuSnapshot("A", "Product", Map.of(), Money.zero())));
         when(catalog.getByCode("B"))

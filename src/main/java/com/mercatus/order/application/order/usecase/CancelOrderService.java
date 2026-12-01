@@ -2,6 +2,7 @@ package com.mercatus.order.application.order.usecase;
 
 import com.mercatus.order.application.exception.ResourceNotFoundException;
 import com.mercatus.order.application.order.port.in.CancelOrderUseCase;
+import com.mercatus.order.application.order.port.in.Requester;
 import com.mercatus.order.application.order.port.out.OrderRepository;
 import com.mercatus.order.application.saga.port.out.OrderSagaRepository;
 import com.mercatus.order.application.saga.usecase.support.ReservationReleaseRequester;
@@ -37,8 +38,10 @@ public class CancelOrderService implements CancelOrderUseCase {
 
     @Override
     @Transactional
-    public Result cancel(UUID orderId) {
-        Order order = orders.findById(orderId).orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+    public Result cancel(UUID orderId, Requester requester) {
+        Order order = orders.findById(orderId)
+                .filter(found -> requester.canAccess(found.ownerSubject()))
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
 
         if (order.cancellationStarted()) {
             return result(order);

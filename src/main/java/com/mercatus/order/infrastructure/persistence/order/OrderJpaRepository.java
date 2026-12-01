@@ -35,9 +35,10 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
     @Query(value = """
             INSERT INTO orders (id, number, idempotency_key, creation_request, customer_snapshot,
                 shipping_address_snapshot, payment_method, status, cancellation_reason,
-                total, currency, created_at, updated_at, version)
+                total, currency, created_at, updated_at, version, owner_subject)
             VALUES (:id, :number, :key, CAST(:request AS jsonb), CAST(:customer AS jsonb),
-                CAST(:address AS jsonb), :payment, :status, NULL, :total, :currency, :created, :updated, :version)
+                CAST(:address AS jsonb), :payment, :status, NULL, :total, :currency, :created, :updated, :version,
+                :owner)
             ON CONFLICT (idempotency_key) DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(
@@ -53,6 +54,7 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
             @Param("currency") String currency,
             @Param("created") Instant created,
             @Param("updated") Instant updated,
-            @Param("version") long version
+            @Param("version") long version,
+            @Param("owner") String owner
     );
 }

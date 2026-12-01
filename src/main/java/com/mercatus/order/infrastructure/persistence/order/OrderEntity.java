@@ -41,6 +41,8 @@ class OrderEntity {
     String paymentMethod;
     String status;
     String cancellationReason;
+    @Column(name = "owner_subject")
+    String ownerSubject;
     BigDecimal total;
     String currency;
     Instant createdAt;
