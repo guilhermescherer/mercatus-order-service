@@ -1,6 +1,8 @@
 spring:
   application:
     name: order-service
+  jackson:
+    default-property-inclusion: non_null
   datasource:
     url: ${ORDER_DB_URL:jdbc:postgresql://localhost:5432/order}
     username: ${ORDER_DB_USER:mercatus}

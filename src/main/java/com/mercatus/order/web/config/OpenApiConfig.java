@@ -10,10 +10,9 @@ class OpenApiConfig {
 
     @Bean
     OpenAPI orderOpenApi() {
-        return new OpenAPI().info(
-                new Info().title("Order Service API")
-                        .description("Immutable order snapshots and idempotent creation")
-                        .version("v1")
-        );
+        return new OpenAPI().info(new Info()
+                .title("Order Service API")
+                .description("Immutable order snapshots and idempotent creation")
+                .version("v1"));
     }
 }

@@ -23,14 +23,11 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         String correlationId = request.getHeader(HEADER);
-
         if (correlationId == null || correlationId.isBlank()) {
             correlationId = UUID.randomUUID().toString();
         }
-
         MDC.put(MDC_KEY, correlationId);
         response.setHeader(HEADER, correlationId);
-
         try {
             filterChain.doFilter(request, response);
         } finally {

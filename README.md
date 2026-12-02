@@ -8,15 +8,7 @@ OAuth2 Client) e DTOs JSON próprios.
 
 ## Execução local
 
-Inicie PostgreSQL, Kafka e Keycloak pelo repositório Platform:
-
-```bash
-docker compose -f ../mercatus-platform/compose/docker-compose.yml --profile core --profile events --profile security up -d
-```
-
-O database `order` precisa existir. Em volume antigo, siga o procedimento do
-[Platform](../mercatus-platform/README.md#bancos-e-volumes-existentes), que
-preserva os outros bancos. Flyway cria as tabelas ao iniciar o serviço;
+Precisa de um PostgreSQL 17 com o database `order` (padrão `localhost:5432`, usuário e senha `mercatus`), de um Kafka com os tópicos da saga (padrão `localhost:9092`) e do Keycloak com o realm `mercatus` (padrão `http://localhost:8180`). As definições do database, dos tópicos, do realm e dos clientes estão no [Platform](../mercatus-platform/README.md). Flyway cria as tabelas ao iniciar o serviço;
 `ddl-auto: validate` verifica o schema e `open-in-view` está desabilitado.
 
 O parent é consumido do GitHub Packages, com `relativePath` vazio.
@@ -242,9 +234,8 @@ O `404` em vez de `403` evita confirmar que o recurso existe.
 
 O Order se autentica em Catalog e Customer com o próprio token, obtido no
 Keycloak pelo fluxo *client credentials* do cliente `order-service` (papel
-`SERVICE`). O secret vem de `ORDER_CLIENT_SECRET`; no Keycloak local, o valor de
-desenvolvimento está no realm descrito no
-[README do Platform](../mercatus-platform/README.md). O token fica em memória e é
+`SERVICE`). O secret vem de `ORDER_CLIENT_SECRET` e deve ser o mesmo configurado no
+cliente `order-service` do realm (ver [Platform](../mercatus-platform/README.md)). O token fica em memória e é
 reaproveitado até perto do vencimento; se Catalog ou Customer responderem `401`,
 ele é descartado e um novo é pedido na chamada seguinte. O pedido do token usa
 os timeouts `IDENTITY_PROVIDER_*`.
@@ -252,13 +243,7 @@ os timeouts `IDENTITY_PROVIDER_*`.
 Os comandos e eventos Kafka da saga não passam por essa verificação: a
 segurança se aplica à API HTTP.
 
-Para obter um token de cliente no Keycloak local:
-
-```bash
-TOKEN=$(curl -s http://localhost:8180/realms/mercatus/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=mercatus-dev-tools -d username=customer1 -d password=customer1 \
-  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
-```
+Tokens de usuário saem do fluxo Authorization Code + PKCE do cliente público `mercatus-web`: o login é feito na página do Keycloak e o código devolvido é trocado pelo token. Os endpoints do cliente pedem o papel `CUSTOMER`. O passo a passo, o cadastro de usuários, como dar papéis e os clientes do realm estão no [README do Platform](../mercatus-platform/README.md).
 
 ## Validação
 
