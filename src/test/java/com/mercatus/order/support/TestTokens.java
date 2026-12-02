@@ -31,6 +31,7 @@ public final class TestTokens {
     public static final String OPERATOR = "OPERATOR";
     public static final String ADMIN = "ADMIN";
     public static final String SERVICE = "SERVICE";
+    public static final String AUDIENCE = "order-service";
     public static final String CUSTOMER_SUBJECT = "00000000-0000-4000-8000-000000000001";
     public static final String OTHER_CUSTOMER_SUBJECT = "00000000-0000-4000-8000-000000000002";
     public static final String OPERATOR_SUBJECT = "00000000-0000-4000-8000-000000000003";
@@ -113,6 +114,16 @@ public final class TestTokens {
         return sign(UNKNOWN_KEY, anyoneClaims(ISSUER, Instant.now().plus(Duration.ofHours(1)), ADMIN, OPERATOR));
     }
 
+    public static String withAudience(String... audiences) {
+        return sign(KEY, audience(anyoneClaims(ISSUER, Instant.now().plus(Duration.ofHours(1)), OPERATOR),
+                List.of(audiences)));
+    }
+
+    public static String withoutAudience() {
+        return sign(KEY, audience(anyoneClaims(ISSUER, Instant.now().plus(Duration.ofHours(1)), OPERATOR),
+                List.of()));
+    }
+
     public static String malformed() {
         return "not-a-jwt";
     }
@@ -129,6 +140,7 @@ public final class TestTokens {
         JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .subject(subject)
+                .audience(AUDIENCE)
                 .issueTime(Date.from(issuedAt))
                 .notBeforeTime(Date.from(issuedAt))
                 .expirationTime(Date.from(expiresAt))
@@ -137,6 +149,10 @@ public final class TestTokens {
             builder.claim("email", email);
         }
         return builder.build();
+    }
+
+    private static JWTClaimsSet audience(JWTClaimsSet claims, List<String> audiences) {
+        return new JWTClaimsSet.Builder(claims).audience(audiences).build();
     }
 
     private static String sign(RSAKey key, JWTClaimsSet claims) {

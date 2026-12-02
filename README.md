@@ -45,6 +45,7 @@ usam Catalog `8081`, Customer `8082`, Inventory `8083` e Order `8084`
 | `CATALOG_CONNECT_TIMEOUT`, `CUSTOMER_CONNECT_TIMEOUT` | `2s` |
 | `CATALOG_READ_TIMEOUT`, `CUSTOMER_READ_TIMEOUT` | `5s` |
 | `MERCATUS_ISSUER_URI` | `http://localhost:8180/realms/mercatus` |
+| `MERCATUS_AUDIENCE` | `order-service` |
 | `ORDER_CLIENT_ID` | `order-service` |
 | `ORDER_CLIENT_SECRET` | vazio (obrigatório para chamar Catalog e Customer) |
 | `IDENTITY_PROVIDER_CONNECT_TIMEOUT` | `2s` |
@@ -191,7 +192,7 @@ continua definida no caso de uso.
 | Situação | HTTP |
 |---|---|
 | JSON, campos, tipos, UUID ou cabeçalho inválidos | `400` |
-| Sem token, token inválido, expirado ou de outro issuer | `401` |
+| Sem token, token inválido, expirado, de outro issuer ou emitido para outro serviço | `401` |
 | Papel sem permissão para a rota | `403` |
 | Pedido, cliente ou SKU inexistente; pedido ou cliente de outro login | `404` |
 | Chave usada com outro conteúdo ou por outro login; conflito de persistência | `409` |
@@ -209,7 +210,9 @@ Toda rota exige `Authorization: Bearer <token>`, exceto `GET /ping`,
 `/actuator/health`, `/actuator/info` e o OpenAPI (`/v3/api-docs`, `/swagger-ui`).
 O token é um JWT do realm `mercatus` do Keycloak: o serviço confere assinatura
 (chaves públicas do realm, obtidas em `<issuer>/protocol/openid-connect/certs` e
-mantidas em cache), issuer e validade, e lê os papéis de `realm_access.roles`.
+mantidas em cache), issuer, validade e audience (o claim `aud` precisa conter
+`order-service`; um token emitido só para outro serviço recebe `401`), e lê os
+papéis de `realm_access.roles`.
 
 | Método e rota | Papéis |
 |---|---|
@@ -278,7 +281,7 @@ OpenAPI e replay após reiniciar o contexto com o mesmo banco. Docker é
 obrigatório e os testes não são ignorados automaticamente quando falta.
 
 `OrderSecurityIT` cobre rotas públicas, ausência de token, token malformado,
-assinado por chave desconhecida, expirado e de outro issuer, `403` por papel,
+assinado por chave desconhecida, expirado, de outro issuer, sem audience e com a audience de outro serviço, `403` por papel,
 rotas sem regra e a matriz de papéis; `OrderIdentityProviderOutageIT`, o serviço
 com o Keycloak inacessível. `ClientCredentialsIT` cobre o token do serviço:
 enviado a Catalog e Customer, reaproveitado, descartado após `401`, e as falhas
